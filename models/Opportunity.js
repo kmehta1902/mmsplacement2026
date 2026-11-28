@@ -12,6 +12,7 @@ const OpportunitySchema = new mongoose.Schema(
     elearnLink: { type: String, trim: true, default: "" }, // optional override of the default eLearn URL
     description: { type: String, trim: true, default: "" },
     placementDate: { type: String, default: "" }, // "YYYY-MM-DD" (IST). Empty = to be decided
+    handlingCommittee: { type: mongoose.Schema.Types.ObjectId, ref: "Committee", default: null }, // admin-only
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }

@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { parseOpportunity } from "@/lib/validate";
 import Opportunity from "@/models/Opportunity";
 import Application from "@/models/Application";
+import { resolveCommittee } from "@/lib/committee";
 
 async function guard(params) {
   const session = await getSession();
@@ -22,6 +23,9 @@ export async function PUT(req, { params }) {
     const { data, error } = parseOpportunity(await req.json());
     if (error) return NextResponse.json({ error }, { status: 400 });
     await connectDB();
+    const ref = await resolveCommittee(data.handlingCommittee);
+    if (ref.error) return NextResponse.json({ error: ref.error }, { status: 400 });
+    data.handlingCommittee = ref.value;
     const updated = await Opportunity.findByIdAndUpdate(params.id, { $set: data }, { new: true });
     if (!updated) return NextResponse.json({ error: "Opportunity not found." }, { status: 404 });
     return NextResponse.json({ ok: true });

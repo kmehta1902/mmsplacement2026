@@ -7,8 +7,20 @@ import { fmtDateTime, fmtDay, toLocalInput } from "@/lib/format";
 
 const EMPTY = {
   company: "", role: "", stipend: "", deadline: "",
-  specialisations: [], requiresForm: false, applyLink: "", elearnLink: "", description: "", placementDate: "",
+  specialisations: [], requiresForm: false, applyLink: "", elearnLink: "", description: "", placementDate: "", handlingCommittee: "",
 };
+
+const CEMPTY = { course: "", psecName: "", psecContact: "", depPsec1Name: "", depPsec1Contact: "", depPsec2Name: "", depPsec2Contact: "" };
+
+function Person({ role, name, phone }) {
+  if (!name) return null;
+  return (
+    <li>
+      <strong>{role}</strong> {name}{" "}
+      <a href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a>
+    </li>
+  );
+}
 
 export default function AdminPage() {
   const [data, setData] = useState(null);
@@ -19,12 +31,18 @@ export default function AdminPage() {
   const [adminForm, setAdminForm] = useState({ name: "", username: "", password: "" });
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [committees, setCommittees] = useState([]);
+  const [cForm, setCForm] = useState(CEMPTY);
+  const [editCid, setEditCid] = useState(null);
 
   const load = useCallback(async () => {
     try {
       const d = await api("/api/opportunities");
       setData(d);
-      if (d.user?.role === "admin") setAdmins((await api("/api/admin/create-admin")).admins);
+      if (d.user?.role === "admin") {
+        setAdmins((await api("/api/admin/create-admin")).admins);
+        setCommittees((await api("/api/admin/committees")).committees);
+      }
     } catch (e) {
       setMsg({ type: "error", text: e.message });
     }
@@ -63,6 +81,7 @@ export default function AdminPage() {
       specialisations: o.specialisations, requiresForm: o.requiresForm,
       applyLink: o.applyLink || "", elearnLink: o.elearnLink || "", description: o.description || "",
       placementDate: o.placementDate || "",
+      handlingCommittee: o.handlingCommittee?._id || "",
     });
     setEditId(o._id);
     setMsg(null);
@@ -96,6 +115,46 @@ export default function AdminPage() {
     }
   }
 
+  async function saveCommittee(e) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    try {
+      if (editCid) await api(`/api/admin/committees/${editCid}`, { method: "PUT", body: cForm });
+      else await api("/api/admin/committees", { method: "POST", body: cForm });
+      setMsg({ type: "ok", text: editCid ? "Committee updated." : "Committee saved." });
+      setCForm(CEMPTY);
+      setEditCid(null);
+      await load();
+    } catch (err) {
+      setMsg({ type: "error", text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function editCommittee(c) {
+    setCForm({
+      course: c.course, psecName: c.psecName, psecContact: c.psecContact,
+      depPsec1Name: c.depPsec1Name || "", depPsec1Contact: c.depPsec1Contact || "",
+      depPsec2Name: c.depPsec2Name || "", depPsec2Contact: c.depPsec2Contact || "",
+    });
+    setEditCid(c._id);
+    setMsg(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function removeCommittee(c) {
+    if (!confirm(`Delete the ${c.course} committee? Companies assigned to it will become unassigned.`)) return;
+    try {
+      await api(`/api/admin/committees/${c._id}`, { method: "DELETE" });
+      setMsg({ type: "ok", text: "Committee deleted." });
+      await load();
+    } catch (err) {
+      setMsg({ type: "error", text: err.message });
+    }
+  }
+
   if (!data) return <p className="hint">{msg ? msg.text : "Loading"}</p>;
   if (data.user?.role !== "admin")
     return (
@@ -115,6 +174,7 @@ export default function AdminPage() {
         <div className="tabs" role="tablist">
           <button role="tab" aria-selected={tab === "opps"} className="chip" aria-pressed={tab === "opps"} onClick={() => setTab("opps")}>Opportunities</button>
           <button role="tab" aria-selected={tab === "admins"} className="chip" aria-pressed={tab === "admins"} onClick={() => setTab("admins")}>Admins</button>
+          <button role="tab" aria-selected={tab === "committees"} className="chip" aria-pressed={tab === "committees"} onClick={() => setTab("committees")}>Committees</button>
         </div>
       </section>
 
@@ -168,6 +228,16 @@ export default function AdminPage() {
               <p className="hint">Leave empty if not decided. Students will see "To be decided". The company is deleted automatically after this date passes.</p>
             </div>
             <div className="field">
+              <label htmlFor="handler">Course handling this company (admin only)</label>
+              <select id="handler" value={form.handlingCommittee} onChange={set("handlingCommittee")}>
+                <option value="">Not assigned</option>
+                {committees.map((c) => (
+                  <option key={c._id} value={c._id}>{c.course}</option>
+                ))}
+              </select>
+              <p className="hint">Students never see this. Add courses in the Committees tab.</p>
+            </div>
+            <div className="field">
               <label htmlFor="description">Details (optional)</label>
               <textarea id="description" rows={4} value={form.description} onChange={set("description")} />
             </div>
@@ -191,6 +261,16 @@ export default function AdminPage() {
                       <span className={`pill ${live ? "pill-ok" : "pill-muted"}`}>{live ? "Live" : "Closed"}</span>
                       <p className="role">{fmtDateTime(o.deadline)} · {o.stipend}</p>
                       <p className="role">Placement process: {o.placementDate ? fmtDay(o.placementDate) : "To be decided"}</p>
+                      {o.handlingCommittee && (
+                        <details className="more">
+                          <summary>Handled by {o.handlingCommittee.course} (admin only)</summary>
+                          <ul className="contacts">
+                            <Person role="PSEC" name={o.handlingCommittee.psecName} phone={o.handlingCommittee.psecContact} />
+                            <Person role="DepPSec-1" name={o.handlingCommittee.depPsec1Name} phone={o.handlingCommittee.depPsec1Contact} />
+                            <Person role="DepPSec-2" name={o.handlingCommittee.depPsec2Name} phone={o.handlingCommittee.depPsec2Contact} />
+                          </ul>
+                        </details>
+                      )}
                       <p className="role">
                         Marked applied by students: eLearn {st.elearn}{o.requiresForm ? `, Google Form ${st.form}` : ""}
                       </p>
@@ -202,6 +282,69 @@ export default function AdminPage() {
                   </li>
                 );
               })}
+            </ul>
+          </section>
+        </div>
+      )}
+
+      {tab === "committees" && (
+        <div className="admin-grid">
+          <form onSubmit={saveCommittee} className="form panel">
+            <h2>{editCid ? "Edit committee" : "Add a course committee"}</h2>
+            <p className="hint">Only admins can see these details.</p>
+            <div className="field">
+              <label htmlFor="c-course">Course</label>
+              <input id="c-course" value={cForm.course} onChange={(e) => setCForm({ ...cForm, course: e.target.value })} required />
+            </div>
+            <div className="field">
+              <label htmlFor="c-pn">PSEC name</label>
+              <input id="c-pn" value={cForm.psecName} onChange={(e) => setCForm({ ...cForm, psecName: e.target.value })} required />
+            </div>
+            <div className="field">
+              <label htmlFor="c-pc">PSEC contact number</label>
+              <input id="c-pc" type="tel" value={cForm.psecContact} onChange={(e) => setCForm({ ...cForm, psecContact: e.target.value })} required />
+            </div>
+            <div className="field">
+              <label htmlFor="c-d1n">DepPSec-1 name</label>
+              <input id="c-d1n" value={cForm.depPsec1Name} onChange={(e) => setCForm({ ...cForm, depPsec1Name: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="c-d1c">DepPSec-1 contact number</label>
+              <input id="c-d1c" type="tel" value={cForm.depPsec1Contact} onChange={(e) => setCForm({ ...cForm, depPsec1Contact: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="c-d2n">DepPSec-2 name</label>
+              <input id="c-d2n" value={cForm.depPsec2Name} onChange={(e) => setCForm({ ...cForm, depPsec2Name: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="c-d2c">DepPSec-2 contact number</label>
+              <input id="c-d2c" type="tel" value={cForm.depPsec2Contact} onChange={(e) => setCForm({ ...cForm, depPsec2Contact: e.target.value })} />
+            </div>
+            <div className="actions">
+              <button className="btn btn-primary" disabled={busy}>{editCid ? "Save changes" : "Save committee"}</button>
+              {editCid && <button type="button" className="btn btn-ghost" onClick={() => { setEditCid(null); setCForm(CEMPTY); }}>Cancel edit</button>}
+            </div>
+          </form>
+          <section>
+            <h2 className="section-title">Course committees <span className="count">{committees.length}</span></h2>
+            {committees.length === 0 && <p className="empty">No committees added yet.</p>}
+            <ul className="admin-list">
+              {committees.map((c) => (
+                <li key={c._id} className="admin-item">
+                  <div>
+                    <strong>{c.course}</strong>
+                    <ul className="contacts">
+                      <Person role="PSEC" name={c.psecName} phone={c.psecContact} />
+                      <Person role="DepPSec-1" name={c.depPsec1Name} phone={c.depPsec1Contact} />
+                      <Person role="DepPSec-2" name={c.depPsec2Name} phone={c.depPsec2Contact} />
+                    </ul>
+                  </div>
+                  <div className="actions">
+                    <button className="btn btn-ghost btn-sm" onClick={() => editCommittee(c)}>Edit</button>
+                    <button className="btn btn-danger btn-sm" onClick={() => removeCommittee(c)}>Delete</button>
+                  </div>
+                </li>
+              ))}
             </ul>
           </section>
         </div>

@@ -5,6 +5,8 @@ import { parseOpportunity } from "@/lib/validate";
 import Opportunity from "@/models/Opportunity";
 import Application from "@/models/Application";
 import { deleteFinishedOpportunities } from "@/lib/cleanup";
+import { resolveCommittee } from "@/lib/committee";
+import "@/models/Committee";
 
 export const dynamic = "force-dynamic";
 
@@ -14,12 +16,17 @@ export async function GET() {
   try {
     await connectDB();
     await deleteFinishedOpportunities(); // auto-delete companies whose placement date has passed
-    const items = await Opportunity.find().sort({ deadline: 1 }).lean();
 
     let session = null;
     try {
       session = await getSession();
     } catch {}
+
+    // Which course handles a company, and that course's contacts, are admin-only.
+    // For everyone else the field is removed in the database query itself.
+    const isAdmin = session?.role === "admin";
+    const query = Opportunity.find().sort({ deadline: 1 });
+    const items = await (isAdmin ? query.populate("handlingCommittee") : query.select("-handlingCommittee")).lean();
 
     const mine = {};
     let stats = null;
@@ -65,6 +72,9 @@ export async function POST(req) {
     if (error) return NextResponse.json({ error }, { status: 400 });
 
     await connectDB();
+    const ref = await resolveCommittee(data.handlingCommittee);
+    if (ref.error) return NextResponse.json({ error: ref.error }, { status: 400 });
+    data.handlingCommittee = ref.value;
     const created = await Opportunity.create({ ...data, createdBy: session.uid });
     return NextResponse.json({ ok: true, id: created._id });
   } catch (e) {
