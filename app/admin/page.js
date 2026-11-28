@@ -165,7 +165,7 @@ export default function AdminPage() {
             <div className="field">
               <label htmlFor="placementDate">Placement process date (optional)</label>
               <input id="placementDate" type="date" value={form.placementDate} onChange={set("placementDate")} />
-              <p className="hint">Leave empty if not decided. Students will see "To be decided".</p>
+              <p className="hint">Leave empty if not decided. Students will see "To be decided". The company is deleted automatically after this date passes.</p>
             </div>
             <div className="field">
               <label htmlFor="description">Details (optional)</label>

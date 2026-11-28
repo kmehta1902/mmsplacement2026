@@ -4,6 +4,7 @@ import { getSession } from "@/lib/auth";
 import { parseOpportunity } from "@/lib/validate";
 import Opportunity from "@/models/Opportunity";
 import Application from "@/models/Application";
+import { deleteFinishedOpportunities } from "@/lib/cleanup";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     await connectDB();
+    await deleteFinishedOpportunities(); // auto-delete companies whose placement date has passed
     const items = await Opportunity.find().sort({ deadline: 1 }).lean();
 
     let session = null;
