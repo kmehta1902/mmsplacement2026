@@ -170,3 +170,7 @@ input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; accent-color:
 .contacts { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; font-size: 0.92rem; }
 .contacts strong { display: inline-block; min-width: 76px; margin-right: 4px; color: var(--muted); font-weight: 600; }
 .admin-item .more { margin-top: 4px; }
+
+/* permissions */
+.admin-grid.single { grid-template-columns: minmax(0, 1fr); max-width: 720px; }
+.msg-warn { background: var(--warn-bg); color: var(--warn); }

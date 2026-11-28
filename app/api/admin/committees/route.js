@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { getAuth } from "@/lib/permissions";
 import { parseCommittee } from "@/lib/validate";
 import Committee from "@/models/Committee";
 
@@ -8,8 +8,8 @@ export const dynamic = "force-dynamic";
 
 const deny = () => NextResponse.json({ error: "Admins only." }, { status: 403 });
 async function isAdmin() {
-  const s = await getSession();
-  return !!s && s.role === "admin";
+  const a = await getAuth();
+  return !!a?.isAdmin;
 }
 
 export async function GET() {

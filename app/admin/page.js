@@ -32,6 +32,8 @@ export default function AdminPage() {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [committees, setCommittees] = useState([]);
+  const [approveNew, setApproveNew] = useState(false);
+  const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
   const [cForm, setCForm] = useState(CEMPTY);
   const [editCid, setEditCid] = useState(null);
 
@@ -104,10 +106,50 @@ export default function AdminPage() {
     setBusy(true);
     setMsg(null);
     try {
-      const r = await api("/api/admin/create-admin", { method: "POST", body: adminForm });
+      const r = await api("/api/admin/create-admin", { method: "POST", body: { ...adminForm, canEditCompanies: approveNew } });
       setMsg({ type: "ok", text: r.promoted ? "Existing account is now an admin." : "Admin created." });
       setAdminForm({ name: "", username: "", password: "" });
+      setApproveNew(false);
       await load();
+    } catch (err) {
+      setMsg({ type: "error", text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateAdmin(a, patch) {
+    setMsg(null);
+    try {
+      await api(`/api/admin/admins/${a._id}`, { method: "PATCH", body: patch });
+      setMsg({ type: "ok", text: patch.canEditCompanies ? `${a.username} can now add, edit and delete companies.` : `${a.username} is now view only.` });
+      await load();
+    } catch (err) {
+      setMsg({ type: "error", text: err.message });
+    }
+  }
+
+  async function removeAdmin(a) {
+    if (!confirm(`Remove admin access for ${a.username}? Their account stays as a normal student account.`)) return;
+    setMsg(null);
+    try {
+      await api(`/api/admin/admins/${a._id}`, { method: "DELETE" });
+      setMsg({ type: "ok", text: `${a.username} is no longer an admin.` });
+      await load();
+    } catch (err) {
+      setMsg({ type: "error", text: err.message });
+    }
+  }
+
+  async function changePassword(e) {
+    e.preventDefault();
+    setMsg(null);
+    if (pw.next !== pw.confirm) return setMsg({ type: "error", text: "The new password and its confirmation do not match." });
+    setBusy(true);
+    try {
+      await api("/api/auth/change-password", { method: "POST", body: { currentPassword: pw.current, newPassword: pw.next } });
+      setMsg({ type: "ok", text: "Password changed." });
+      setPw({ current: "", next: "", confirm: "" });
     } catch (err) {
       setMsg({ type: "error", text: err.message });
     } finally {
@@ -167,6 +209,8 @@ export default function AdminPage() {
     );
 
   const now = Date.now();
+  const canEdit = !!data.user.canEdit;
+  const isSuper = !!data.user.isSuper;
   return (
     <>
       <section className="hero">
@@ -175,13 +219,15 @@ export default function AdminPage() {
           <button role="tab" aria-selected={tab === "opps"} className="chip" aria-pressed={tab === "opps"} onClick={() => setTab("opps")}>Opportunities</button>
           <button role="tab" aria-selected={tab === "admins"} className="chip" aria-pressed={tab === "admins"} onClick={() => setTab("admins")}>Admins</button>
           <button role="tab" aria-selected={tab === "committees"} className="chip" aria-pressed={tab === "committees"} onClick={() => setTab("committees")}>Committees</button>
+          <button role="tab" aria-selected={tab === "account"} className="chip" aria-pressed={tab === "account"} onClick={() => setTab("account")}>My password</button>
         </div>
       </section>
 
       {msg && <p className={`msg ${msg.type === "ok" ? "msg-ok" : "msg-error"}`} role="status">{msg.text}</p>}
 
       {tab === "opps" && (
-        <div className="admin-grid">
+        <div className={`admin-grid ${canEdit ? "" : "single"}`}>
+          {canEdit && (
           <form onSubmit={saveOpp} className="form panel">
             <h2>{editId ? "Edit opportunity" : "Post an opportunity"}</h2>
             <div className="field">
@@ -246,8 +292,12 @@ export default function AdminPage() {
               {editId && <button type="button" className="btn btn-ghost" onClick={() => { setEditId(null); setForm(EMPTY); }}>Cancel edit</button>}
             </div>
           </form>
+          )}
 
           <section aria-labelledby="all-h">
+            {!canEdit && (
+              <p className="msg msg-warn">You can view companies and admin-only details, but you are not approved to add, edit or delete companies. Ask a super admin for approval.</p>
+            )}
             <h2 id="all-h" className="section-title">All opportunities <span className="count">{data.items.length}</span></h2>
             {data.items.length === 0 && <p className="empty">Nothing posted yet. Use the form to add the first one.</p>}
             <ul className="admin-list">
@@ -275,10 +325,12 @@ export default function AdminPage() {
                         Marked applied by students: eLearn {st.elearn}{o.requiresForm ? `, Google Form ${st.form}` : ""}
                       </p>
                     </div>
-                    <div className="actions">
-                      <button className="btn btn-ghost btn-sm" onClick={() => edit(o)}>Edit</button>
-                      <button className="btn btn-danger btn-sm" onClick={() => remove(o)}>Delete</button>
-                    </div>
+                    {canEdit && (
+                      <div className="actions">
+                        <button className="btn btn-ghost btn-sm" onClick={() => edit(o)}>Edit</button>
+                        <button className="btn btn-danger btn-sm" onClick={() => remove(o)}>Delete</button>
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -351,37 +403,79 @@ export default function AdminPage() {
       )}
 
       {tab === "admins" && (
-        <div className="admin-grid">
-          <form onSubmit={addAdmin} className="form panel">
-            <h2>Add an admin</h2>
-            <p className="hint">Enter a username that already has an account to promote it, or fill in all fields to create a new admin.</p>
-            <div className="field">
-              <label htmlFor="an">Full name</label>
-              <input id="an" value={adminForm.name} onChange={(e) => setAdminForm({ ...adminForm, name: e.target.value })} />
-            </div>
-            <div className="field">
-              <label htmlFor="au">Username</label>
-              <input id="au" value={adminForm.username} onChange={(e) => setAdminForm({ ...adminForm, username: e.target.value })} required />
-            </div>
-            <div className="field">
-              <label htmlFor="ap">Password (for a new account)</label>
-              <input id="ap" type="password" value={adminForm.password} onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })} minLength={6} />
-            </div>
-            <button className="btn btn-primary" disabled={busy}>Add admin</button>
-          </form>
+        <div className={`admin-grid ${isSuper ? "" : "single"}`}>
+          {isSuper && (
+            <form onSubmit={addAdmin} className="form panel">
+              <h2>Add an admin</h2>
+              <p className="hint">Enter a username that already has an account to promote it, or fill in all fields to create a new admin.</p>
+              <div className="field">
+                <label htmlFor="an">Full name</label>
+                <input id="an" value={adminForm.name} onChange={(e) => setAdminForm({ ...adminForm, name: e.target.value })} />
+              </div>
+              <div className="field">
+                <label htmlFor="au">Username</label>
+                <input id="au" value={adminForm.username} onChange={(e) => setAdminForm({ ...adminForm, username: e.target.value })} required />
+              </div>
+              <div className="field">
+                <label htmlFor="ap">Password (for a new account, min 8 characters)</label>
+                <input id="ap" type="password" value={adminForm.password} onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })} minLength={8} />
+              </div>
+              <label className="check-row">
+                <input type="checkbox" checked={approveNew} onChange={(e) => setApproveNew(e.target.checked)} />
+                Approve to add, edit and delete companies
+              </label>
+              <button className="btn btn-primary" disabled={busy}>Add admin</button>
+            </form>
+          )}
           <section>
             <h2 className="section-title">Current admins <span className="count">{admins.length}</span></h2>
+            {!isSuper && (
+              <p className="hint">Only a super admin can add or remove admins and approve who can edit companies.</p>
+            )}
             <ul className="admin-list">
               {admins.map((a) => (
                 <li key={a._id} className="admin-item">
                   <div>
                     <strong>{a.name || a.username}</strong>
+                    {a.isSuper && <span className="pill pill-next">Super admin</span>}
                     <p className="role">{a.username}</p>
+                    <p className="role">{a.isSuper || a.canEditCompanies ? "Can add, edit and delete companies" : "View only"}</p>
                   </div>
+                  {isSuper && !a.isSuper && (
+                    <div className="actions">
+                      <label className="check-row">
+                        <input type="checkbox" checked={!!a.canEditCompanies} onChange={(e) => updateAdmin(a, { canEditCompanies: e.target.checked })} />
+                        Can edit companies
+                      </label>
+                      <button className="btn btn-danger btn-sm" onClick={() => removeAdmin(a)}>Remove admin</button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
           </section>
+        </div>
+      )}
+
+      {tab === "account" && (
+        <div className="admin-grid single">
+          <form onSubmit={changePassword} className="form panel">
+            <h2>Change your password</h2>
+            <p className="hint">Enter your current password first. You cannot reuse any of your last 5 passwords.</p>
+            <div className="field">
+              <label htmlFor="pw-cur">Current password</label>
+              <input id="pw-cur" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} required />
+            </div>
+            <div className="field">
+              <label htmlFor="pw-new">New password (min 8 characters)</label>
+              <input id="pw-new" type="password" autoComplete="new-password" minLength={8} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} required />
+            </div>
+            <div className="field">
+              <label htmlFor="pw-conf">Confirm new password</label>
+              <input id="pw-conf" type="password" autoComplete="new-password" minLength={8} value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} required />
+            </div>
+            <button className="btn btn-primary" disabled={busy}>Change password</button>
+          </form>
         </div>
       )}
     </>

@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { getAuth } from "@/lib/permissions";
 import { parseCommittee } from "@/lib/validate";
 import Committee from "@/models/Committee";
 import Opportunity from "@/models/Opportunity";
 
 async function guard(params) {
-  const s = await getSession();
-  if (!s || s.role !== "admin") return NextResponse.json({ error: "Admins only." }, { status: 403 });
+  const a = await getAuth();
+  if (!a?.isAdmin) return NextResponse.json({ error: "Admins only." }, { status: 403 });
   if (!mongoose.isValidObjectId(params.id)) return NextResponse.json({ error: "Invalid id." }, { status: 400 });
   return null;
 }

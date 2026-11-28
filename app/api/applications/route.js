@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { getAuth } from "@/lib/permissions";
 import Application from "@/models/Application";
 import Opportunity from "@/models/Opportunity";
 
 // A signed-in user ticks "I applied on eLearn" / "I submitted the Google Form".
 export async function POST(req) {
   try {
-    const session = await getSession();
-    if (!session) return NextResponse.json({ error: "Sign in to track applications." }, { status: 401 });
+    const auth = await getAuth();
+    if (!auth) return NextResponse.json({ error: "Sign in to track applications." }, { status: 401 });
 
     const { opportunityId, elearnApplied, formApplied } = await req.json();
     if (!mongoose.isValidObjectId(opportunityId))
@@ -24,7 +24,7 @@ export async function POST(req) {
       return NextResponse.json({ error: "Opportunity not found." }, { status: 404 });
 
     const app = await Application.findOneAndUpdate(
-      { user: session.uid, opportunity: opportunityId },
+      { user: auth.id, opportunity: opportunityId },
       { $set: set },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );

@@ -5,10 +5,10 @@ Next.js 14 (App Router) + MongoDB Atlas (Mongoose). Admins post opportunities; s
 ## Run locally
 1. `npm install`
 2. Copy `.env.example` to `.env.local` and fill in `MONGODB_URI`, `AUTH_SECRET`, `ELEARN_URL`.
-3. Create the first admin: `npm run seed:admin -- yourusername yourpassword "Your Name"`
+3. Create the super admin accounts (these usernames cannot be self-registered): `npm run seed:admin -- kmehta1902 yourpassword "Your Name"` and, if needed, `npm run seed:admin -- kartikm1902 yourpassword "Your Name"`
 4. `npm run dev` and open http://localhost:3000
 
-More admins can be added later from **Admin → Admins** inside the site.
+Only `kmehta1902` and `kartikm1902` (see `SUPER_ADMINS` in `lib/constants.js`) can add or remove admins and approve which admins may add, edit or delete companies. Other admins can view admin-only details. Admins change their own password under **Admin → My password** (current password required, last 5 passwords cannot be reused).
 
 ## Notes
 - Each opportunity can have a placement process date (leave empty for "To be decided"). The schedule section lists every company whose process has not happened yet, even after the eLearn deadline.

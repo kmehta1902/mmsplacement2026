@@ -1,16 +1,16 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { getAuth } from "@/lib/permissions";
 import { parseOpportunity } from "@/lib/validate";
+import { resolveCommittee } from "@/lib/committee";
 import Opportunity from "@/models/Opportunity";
 import Application from "@/models/Application";
-import { resolveCommittee } from "@/lib/committee";
 
 async function guard(params) {
-  const session = await getSession();
-  if (!session || session.role !== "admin")
-    return { res: NextResponse.json({ error: "Only admins can do this." }, { status: 403 }) };
+  const auth = await getAuth();
+  if (!auth?.canEdit)
+    return { res: NextResponse.json({ error: "You are not approved to edit or delete companies." }, { status: 403 }) };
   if (!mongoose.isValidObjectId(params.id))
     return { res: NextResponse.json({ error: "Invalid opportunity id." }, { status: 400 }) };
   return {};
